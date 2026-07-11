@@ -92,6 +92,10 @@
   .historico-item:last-child{border-bottom:none;}
   .historico-item .meta{color:var(--cinza);font-size:12px;margin-bottom:2px;}
   .historico-item .status-pendente{color:#b8860b;font-weight:600;}
+  .historico-item .status-editado{color:var(--verde);font-weight:600;}
+  .descricao-view{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;}
+  .link-editar{background:none;border:none;color:var(--verde);font-size:13px;font-weight:600;cursor:pointer;padding:0;white-space:nowrap;}
+  .edit-textarea{min-height:70px;margin-top:6px;}
   .link-config{position:fixed;top:14px;right:16px;font-size:20px;background:none;border:none;cursor:pointer;color:var(--cinza);}
   footer.espaco{flex:1;}
   small.ajuda{color:var(--cinza);display:block;margin-top:6px;}
@@ -199,6 +203,10 @@
   }
   function salvar(chave, valor){
     localStorage.setItem(chave, JSON.stringify(valor));
+  }
+
+  function gerarId(){
+    return Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
   }
 
   // ---------- ROTEAMENTO INICIAL ----------
@@ -404,6 +412,7 @@
     }
     var agora = new Date();
     var registro = {
+      id: gerarId(),
       nome: document.getElementById('nome-usuario-atual').textContent,
       data: agora.toLocaleDateString('pt-BR'),
       hora: agora.toLocaleTimeString('pt-BR'),
@@ -426,23 +435,23 @@
       headers: { "Content-Type": "text/plain;charset=utf-8" },
       body: JSON.stringify(registro)
     }).then(function(resp){
-      atualizarStatusHistorico(registro.timestamp, "ok");
+      atualizarStatusHistorico(registro.id, "ok");
       avisoEnvio.style.display = "block";
       avisoEnvio.className = "aviso ok";
       avisoEnvio.textContent = "Anotação salva com sucesso!";
       setTimeout(function(){ avisoEnvio.style.display = "none"; }, 3000);
     }).catch(function(erro){
       enfileirar(registro);
-      atualizarStatusHistorico(registro.timestamp, "pendente");
+      atualizarStatusHistorico(registro.id, "pendente");
       avisoEnvio.style.display = "block";
       avisoEnvio.className = "aviso erro";
       avisoEnvio.textContent = "Sem conexão. A anotação foi guardada no aparelho e será enviada automaticamente quando houver internet.";
     });
   }
 
-  function enfileirar(registro){
+  function enfileirar(item){
     var fila = obter(CHAVE_FILA, []);
-    fila.push(registro);
+    fila.push(item);
     salvar(CHAVE_FILA, fila);
   }
 
@@ -453,15 +462,17 @@
     if(!url) return;
     var restante = [];
     var processados = 0;
-    fila.forEach(function(registro){
+    fila.forEach(function(item){
       fetch(url, {
         method: "POST",
         headers: { "Content-Type": "text/plain;charset=utf-8" },
-        body: JSON.stringify(registro)
+        body: JSON.stringify(item)
       }).then(function(){
-        atualizarStatusHistorico(registro.timestamp, "ok");
+        if(item.acao !== "editar"){
+          atualizarStatusHistorico(item.id, "ok");
+        }
       }).catch(function(){
-        restante.push(registro);
+        restante.push(item);
       }).finally(function(){
         processados++;
         if(processados === fila.length){ salvar(CHAVE_FILA, restante); }
@@ -469,6 +480,63 @@
     });
   }
   window.addEventListener('online', tentarReenviarFila);
+
+  // ---------- EDIÇÃO DE REGISTROS JÁ SALVOS ----------
+  var idEmEdicao = null;
+
+  function salvarEdicaoRegistro(id, novoTexto){
+    var historico = obter(CHAVE_HISTORICO, []);
+    var registro = null;
+    historico.forEach(function(r){
+      if(r.id === id){
+        r.descricao = novoTexto;
+        r._editado = true;
+        registro = r;
+      }
+    });
+    salvar(CHAVE_HISTORICO, historico);
+    renderizarHistorico();
+
+    if(!registro) return;
+
+    if(registro._status === "ok"){
+      enviarEdicao(registro);
+    } else {
+      // ainda não sincronizado: atualiza o item correspondente na fila local
+      var fila = obter(CHAVE_FILA, []);
+      var achouNaFila = false;
+      fila.forEach(function(item){
+        if(item.id === id && item.acao !== "editar"){
+          item.descricao = novoTexto;
+          achouNaFila = true;
+        }
+      });
+      salvar(CHAVE_FILA, fila);
+      if(!achouNaFila){
+        enviarEdicao(registro);
+      }
+    }
+  }
+
+  function enviarEdicao(registro){
+    var url = obter(CHAVE_URL, "");
+    var avisoEnvio = document.getElementById('aviso-envio');
+    fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({ acao: "editar", id: registro.id, descricao: registro.descricao })
+    }).then(function(){
+      avisoEnvio.style.display = "block";
+      avisoEnvio.className = "aviso ok";
+      avisoEnvio.textContent = "Edição salva na planilha!";
+      setTimeout(function(){ avisoEnvio.style.display = "none"; }, 3000);
+    }).catch(function(){
+      enfileirar({ acao: "editar", id: registro.id, descricao: registro.descricao });
+      avisoEnvio.style.display = "block";
+      avisoEnvio.className = "aviso erro";
+      avisoEnvio.textContent = "Sem conexão. A edição será enviada automaticamente quando houver internet.";
+    });
+  }
 
   // ---------- HISTÓRICO LOCAL ----------
   function adicionarHistorico(registro, status){
@@ -480,10 +548,10 @@
     renderizarHistorico();
   }
 
-  function atualizarStatusHistorico(timestamp, status){
+  function atualizarStatusHistorico(id, status){
     var historico = obter(CHAVE_HISTORICO, []);
     historico.forEach(function(r){
-      if(r.timestamp === timestamp) r._status = status;
+      if(r.id === id) r._status = status;
     });
     salvar(CHAVE_HISTORICO, historico);
     renderizarHistorico();
@@ -501,10 +569,42 @@
       var div = document.createElement('div');
       div.className = "historico-item";
       var statusTexto = r._status === "pendente" ? " <span class='status-pendente'>(pendente de envio)</span>" : "";
-      div.innerHTML = "<div class='meta'>" + escapeHtml(r.data) + " " + escapeHtml(r.hora) + " — " + escapeHtml(r.nome) + statusTexto + "</div><div>" + escapeHtml(r.descricao) + "</div>";
+      var editadoTexto = r._editado ? " <span class='status-editado'>(editado)</span>" : "";
+      var meta = "<div class='meta'>" + escapeHtml(r.data) + " " + escapeHtml(r.hora) + " — " + escapeHtml(r.nome) + statusTexto + editadoTexto + "</div>";
+
+      if(idEmEdicao === r.id){
+        div.innerHTML = meta +
+          "<textarea class='edit-textarea' data-id='" + r.id + "'>" + escapeHtml(r.descricao) + "</textarea>" +
+          "<div style='display:flex;gap:8px;margin-top:8px;'>" +
+          "<button class='btn pequeno btn-salvar-edicao' data-id='" + r.id + "'>Salvar</button>" +
+          "<button class='btn pequeno secundario btn-cancelar-edicao' data-id='" + r.id + "'>Cancelar</button>" +
+          "</div>";
+      } else {
+        div.innerHTML = meta +
+          "<div class='descricao-view'><span>" + escapeHtml(r.descricao) + "</span>" +
+          "<button class='link-editar' data-id='" + r.id + "'>✏️ editar</button></div>";
+      }
       container.appendChild(div);
     });
   }
+
+  document.getElementById('lista-historico').addEventListener('click', function(e){
+    var alvo = e.target;
+    if(alvo.classList.contains('link-editar')){
+      idEmEdicao = alvo.getAttribute('data-id');
+      renderizarHistorico();
+    } else if(alvo.classList.contains('btn-cancelar-edicao')){
+      idEmEdicao = null;
+      renderizarHistorico();
+    } else if(alvo.classList.contains('btn-salvar-edicao')){
+      var id = alvo.getAttribute('data-id');
+      var textarea = document.querySelector('.edit-textarea[data-id="' + id + '"]');
+      var novoTexto = textarea.value.trim();
+      if(!novoTexto){ alert('A descrição não pode ficar vazia.'); return; }
+      idEmEdicao = null;
+      salvarEdicaoRegistro(id, novoTexto);
+    }
+  });
 
   // ---------- SERVICE WORKER ----------
   if('serviceWorker' in navigator){
