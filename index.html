@@ -1,0 +1,520 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Diário de Anotações</title>
+<meta name="theme-color" content="#2d6a4f">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+  :root{
+    --verde:#2d6a4f;
+    --verde-claro:#40916c;
+    --fundo:#f4f6f5;
+    --texto:#1b1b1b;
+    --cinza:#6c757d;
+    --erro:#c0392b;
+    --borda:#dfe3e1;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0;
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    background:var(--fundo);
+    color:var(--texto);
+    min-height:100vh;
+    padding-bottom:env(safe-area-inset-bottom);
+  }
+  .tela{display:none;min-height:100vh;flex-direction:column;padding:20px;max-width:520px;margin:0 auto;}
+  .tela.ativa{display:flex;}
+  header.topo{
+    display:flex;align-items:center;justify-content:space-between;
+    margin-bottom:20px;
+  }
+  header.topo h1{font-size:20px;margin:0;color:var(--verde);}
+  .btn{
+    background:var(--verde);color:#fff;border:none;border-radius:12px;
+    padding:14px 20px;font-size:16px;font-weight:600;cursor:pointer;
+    width:100%;margin-top:10px;
+  }
+  .btn:active{background:var(--verde-claro);}
+  .btn.secundario{background:#fff;color:var(--verde);border:2px solid var(--verde);}
+  .btn.pequeno{width:auto;padding:8px 14px;font-size:14px;margin:0;}
+  .btn.perigo{background:#fff;color:var(--erro);border:2px solid var(--erro);}
+  .btn:disabled{opacity:0.5;cursor:not-allowed;}
+  input[type=text], textarea, input[type=url]{
+    width:100%;padding:14px;border:1.5px solid var(--borda);border-radius:10px;
+    font-size:16px;margin-top:8px;font-family:inherit;background:#fff;
+  }
+  textarea{min-height:120px;resize:vertical;}
+  label{font-size:13px;color:var(--cinza);font-weight:600;text-transform:uppercase;letter-spacing:0.3px;}
+  .campo{margin-bottom:16px;}
+  .card{
+    background:#fff;border-radius:14px;padding:16px;margin-bottom:14px;
+    box-shadow:0 1px 3px rgba(0,0,0,0.06);
+  }
+  .lista-nomes{display:flex;flex-direction:column;gap:10px;margin:14px 0;}
+  .lista-nomes button{
+    background:#fff;border:1.5px solid var(--borda);border-radius:12px;
+    padding:14px;font-size:17px;text-align:left;cursor:pointer;
+    display:flex;justify-content:space-between;align-items:center;
+  }
+  .lista-nomes button:active{background:var(--fundo);}
+  .info-auto{
+    display:flex;justify-content:space-between;font-size:14px;
+    padding:8px 0;border-bottom:1px solid var(--borda);
+  }
+  .info-auto:last-child{border-bottom:none;}
+  .info-auto .rotulo{color:var(--cinza);}
+  .info-auto .valor{font-weight:600;text-align:right;max-width:60%;}
+  .mic-wrap{display:flex;flex-direction:column;align-items:center;margin:20px 0;}
+  #botao-mic{
+    width:96px;height:96px;border-radius:50%;background:var(--verde);
+    border:none;color:#fff;font-size:38px;cursor:pointer;
+    display:flex;align-items:center;justify-content:center;
+    box-shadow:0 4px 14px rgba(45,106,79,0.4);
+    transition:transform .15s;
+  }
+  #botao-mic.gravando{background:var(--erro);animation:pulso 1.2s infinite;}
+  @keyframes pulso{0%{box-shadow:0 0 0 0 rgba(192,57,43,0.5);}70%{box-shadow:0 0 0 22px rgba(192,57,43,0);}100%{box-shadow:0 0 0 0 rgba(192,57,43,0);}}
+  #status-mic{margin-top:10px;font-size:14px;color:var(--cinza);text-align:center;}
+  .rodape-usuario{display:flex;justify-content:space-between;align-items:center;font-size:14px;color:var(--cinza);margin-bottom:10px;}
+  .rodape-usuario a{color:var(--verde);font-weight:600;text-decoration:none;cursor:pointer;}
+  .aviso{
+    background:#fff8e1;border:1px solid #f0c14b;border-radius:10px;
+    padding:10px 12px;font-size:13px;color:#7a5c00;margin-bottom:14px;
+  }
+  .aviso.erro{background:#fdecea;border-color:#f5c2bc;color:var(--erro);}
+  .aviso.ok{background:#e8f5e9;border-color:#a5d6a7;color:var(--verde);}
+  .historico-item{border-bottom:1px solid var(--borda);padding:10px 0;font-size:14px;}
+  .historico-item:last-child{border-bottom:none;}
+  .historico-item .meta{color:var(--cinza);font-size:12px;margin-bottom:2px;}
+  .historico-item .status-pendente{color:#b8860b;font-weight:600;}
+  .link-config{position:fixed;top:14px;right:16px;font-size:20px;background:none;border:none;cursor:pointer;color:var(--cinza);}
+  footer.espaco{flex:1;}
+  small.ajuda{color:var(--cinza);display:block;margin-top:6px;}
+</style>
+</head>
+<body>
+
+<!-- TELA: CONFIGURAÇÃO INICIAL -->
+<section id="tela-config" class="tela">
+  <header class="topo"><h1>⚙️ Configuração</h1></header>
+  <div class="card">
+    <p>Cole abaixo o <strong>link do Apps Script</strong> (URL de implantação) gerado na planilha do Google Sheets. Isso conecta o app à planilha onde as anotações serão salvas.</p>
+    <div class="campo">
+      <label>URL do Apps Script</label>
+      <input type="url" id="input-url-script" placeholder="https://script.google.com/macros/s/..." />
+    </div>
+    <button class="btn" id="btn-salvar-url">Salvar e continuar</button>
+    <small class="ajuda">Veja o passo a passo no arquivo README para gerar essa URL. Você só precisa fazer isso uma vez por aparelho.</small>
+  </div>
+</section>
+
+<!-- TELA: LOGIN -->
+<section id="tela-login" class="tela">
+  <button class="link-config" id="btn-abrir-config" title="Configurações">⚙️</button>
+  <header class="topo"><h1>📔 Diário de Anotações</h1></header>
+  <p>Quem está registrando agora?</p>
+  <div class="lista-nomes" id="lista-nomes"></div>
+  <div class="card">
+    <label>Adicionar novo nome</label>
+    <input type="text" id="input-novo-nome" placeholder="Digite o nome completo" />
+    <button class="btn secundario" id="btn-add-nome">+ Adicionar e entrar</button>
+  </div>
+</section>
+
+<!-- TELA: PRINCIPAL (REGISTRO) -->
+<section id="tela-principal" class="tela">
+  <div class="rodape-usuario">
+    <span>👤 <strong id="nome-usuario-atual"></strong></span>
+    <a id="btn-trocar-usuario">trocar usuário</a>
+  </div>
+
+  <div class="card">
+    <div class="info-auto"><span class="rotulo">Data</span><span class="valor" id="valor-data">—</span></div>
+    <div class="info-auto"><span class="rotulo">Hora</span><span class="valor" id="valor-hora">—</span></div>
+    <div class="info-auto"><span class="rotulo">Localização</span><span class="valor" id="valor-local">obtendo...</span></div>
+  </div>
+
+  <div id="aviso-voz" class="aviso" style="display:none;"></div>
+
+  <div class="mic-wrap">
+    <button id="botao-mic" title="Gravar por voz">🎤</button>
+    <div id="status-mic">Toque no microfone e fale sua anotação</div>
+  </div>
+
+  <div class="campo">
+    <label>Descrição do registro</label>
+    <textarea id="texto-descricao" placeholder="A transcrição da sua fala aparecerá aqui. Você também pode digitar ou usar o microfone do teclado."></textarea>
+  </div>
+
+  <button class="btn" id="btn-salvar-registro">Salvar anotação</button>
+  <div id="aviso-envio" class="aviso" style="display:none;"></div>
+
+  <div class="card" style="margin-top:20px;">
+    <label>Últimos registros deste aparelho</label>
+    <div id="lista-historico"><p style="color:var(--cinza);font-size:14px;">Nenhum registro ainda.</p></div>
+  </div>
+
+  <footer class="espaco"></footer>
+  <button class="btn perigo" id="btn-config-rodape" style="max-width:200px;margin:20px auto 0;">⚙️ Configurações</button>
+</section>
+
+<script>
+(function(){
+  "use strict";
+
+  var CHAVE_URL = "diario_script_url";
+  var CHAVE_USUARIOS = "diario_usuarios";
+  var CHAVE_USUARIO_ATUAL = "diario_usuario_atual";
+  var CHAVE_HISTORICO = "diario_historico";
+  var CHAVE_FILA = "diario_fila_pendente";
+
+  var telas = {
+    config: document.getElementById('tela-config'),
+    login: document.getElementById('tela-login'),
+    principal: document.getElementById('tela-principal')
+  };
+
+  var estado = {
+    localizacaoTexto: "Localização indisponível",
+    lat: null,
+    lon: null
+  };
+
+  function mostrarTela(nome){
+    Object.keys(telas).forEach(function(k){
+      telas[k].classList.toggle('ativa', k === nome);
+    });
+  }
+
+  function obter(chave, padrao){
+    try{
+      var v = localStorage.getItem(chave);
+      return v ? JSON.parse(v) : padrao;
+    }catch(e){ return padrao; }
+  }
+  function salvar(chave, valor){
+    localStorage.setItem(chave, JSON.stringify(valor));
+  }
+
+  // ---------- ROTEAMENTO INICIAL ----------
+  function iniciar(){
+    var url = obter(CHAVE_URL, "");
+    if(!url){
+      mostrarTela('config');
+      return;
+    }
+    var usuarioAtual = obter(CHAVE_USUARIO_ATUAL, "");
+    if(!usuarioAtual){
+      renderizarListaNomes();
+      mostrarTela('login');
+      return;
+    }
+    entrarTelaPrincipal(usuarioAtual);
+  }
+
+  // ---------- TELA CONFIGURAÇÃO ----------
+  document.getElementById('input-url-script').value = obter(CHAVE_URL, "");
+  document.getElementById('btn-salvar-url').addEventListener('click', function(){
+    var url = document.getElementById('input-url-script').value.trim();
+    if(!url.startsWith("https://script.google.com")){
+      alert("Cole a URL de implantação do Apps Script (começa com https://script.google.com/macros/...)");
+      return;
+    }
+    salvar(CHAVE_URL, url);
+    var usuarioAtual = obter(CHAVE_USUARIO_ATUAL, "");
+    if(usuarioAtual){ entrarTelaPrincipal(usuarioAtual); }
+    else{ renderizarListaNomes(); mostrarTela('login'); }
+  });
+  document.getElementById('btn-abrir-config').addEventListener('click', function(){
+    document.getElementById('input-url-script').value = obter(CHAVE_URL, "");
+    mostrarTela('config');
+  });
+  document.getElementById('btn-config-rodape').addEventListener('click', function(){
+    document.getElementById('input-url-script').value = obter(CHAVE_URL, "");
+    mostrarTela('config');
+  });
+
+  // ---------- TELA LOGIN ----------
+  function renderizarListaNomes(){
+    var nomes = obter(CHAVE_USUARIOS, []);
+    var container = document.getElementById('lista-nomes');
+    container.innerHTML = "";
+    if(nomes.length === 0){
+      container.innerHTML = "<p style='color:var(--cinza);font-size:14px;'>Nenhum nome cadastrado ainda. Adicione abaixo.</p>";
+      return;
+    }
+    nomes.forEach(function(nome){
+      var btn = document.createElement('button');
+      btn.innerHTML = "<span>" + escapeHtml(nome) + "</span><span>➜</span>";
+      btn.addEventListener('click', function(){
+        salvar(CHAVE_USUARIO_ATUAL, nome);
+        entrarTelaPrincipal(nome);
+      });
+      container.appendChild(btn);
+    });
+  }
+
+  document.getElementById('btn-add-nome').addEventListener('click', function(){
+    var input = document.getElementById('input-novo-nome');
+    var nome = input.value.trim();
+    if(!nome){ alert("Digite um nome."); return; }
+    var nomes = obter(CHAVE_USUARIOS, []);
+    if(nomes.indexOf(nome) === -1){
+      nomes.push(nome);
+      salvar(CHAVE_USUARIOS, nomes);
+    }
+    salvar(CHAVE_USUARIO_ATUAL, nome);
+    input.value = "";
+    entrarTelaPrincipal(nome);
+  });
+
+  document.getElementById('btn-trocar-usuario').addEventListener('click', function(){
+    localStorage.removeItem(CHAVE_USUARIO_ATUAL);
+    renderizarListaNomes();
+    mostrarTela('login');
+  });
+
+  function escapeHtml(s){
+    var d = document.createElement('div');
+    d.textContent = s;
+    return d.innerHTML;
+  }
+
+  // ---------- TELA PRINCIPAL ----------
+  var relogioInterval = null;
+
+  function entrarTelaPrincipal(nome){
+    document.getElementById('nome-usuario-atual').textContent = nome;
+    mostrarTela('principal');
+    atualizarDataHora();
+    if(relogioInterval) clearInterval(relogioInterval);
+    relogioInterval = setInterval(atualizarDataHora, 1000);
+    obterLocalizacao();
+    renderizarHistorico();
+    tentarReenviarFila();
+    configurarVoz();
+  }
+
+  function atualizarDataHora(){
+    var agora = new Date();
+    document.getElementById('valor-data').textContent = agora.toLocaleDateString('pt-BR');
+    document.getElementById('valor-hora').textContent = agora.toLocaleTimeString('pt-BR');
+  }
+
+  function obterLocalizacao(){
+    var elLocal = document.getElementById('valor-local');
+    if(!navigator.geolocation){
+      elLocal.textContent = "Geolocalização não suportada";
+      estado.localizacaoTexto = "Geolocalização não suportada";
+      return;
+    }
+    elLocal.textContent = "obtendo...";
+    navigator.geolocation.getCurrentPosition(function(pos){
+      estado.lat = pos.coords.latitude;
+      estado.lon = pos.coords.longitude;
+      var coordTexto = estado.lat.toFixed(5) + ", " + estado.lon.toFixed(5);
+      estado.localizacaoTexto = coordTexto;
+      elLocal.textContent = coordTexto;
+      // tenta obter endereço legível (opcional, pode falhar sem internet)
+      fetch("https://nominatim.openstreetmap.org/reverse?format=json&lat=" + estado.lat + "&lon=" + estado.lon + "&zoom=16&addressdetails=0")
+        .then(function(r){ return r.json(); })
+        .then(function(dados){
+          if(dados && dados.display_name){
+            estado.localizacaoTexto = dados.display_name;
+            elLocal.textContent = dados.display_name;
+          }
+        })
+        .catch(function(){ /* mantém coordenadas */ });
+    }, function(erro){
+      var msg = "Localização não disponível";
+      if(erro.code === 1) msg = "Permissão de localização negada";
+      elLocal.textContent = msg;
+      estado.localizacaoTexto = msg;
+    }, { enableHighAccuracy:true, timeout:10000, maximumAge:60000 });
+  }
+
+  // ---------- VOZ (Web Speech API) ----------
+  var reconhecimento = null;
+  var gravando = false;
+
+  function configurarVoz(){
+    var Reconhecedor = window.SpeechRecognition || window.webkitSpeechRecognition;
+    var botaoMic = document.getElementById('botao-mic');
+    var avisoVoz = document.getElementById('aviso-voz');
+    var statusMic = document.getElementById('status-mic');
+
+    if(!Reconhecedor){
+      botaoMic.disabled = true;
+      statusMic.textContent = "Microfone por voz indisponível neste navegador.";
+      avisoVoz.style.display = "block";
+      avisoVoz.className = "aviso";
+      avisoVoz.textContent = "Este navegador não suporta ditado por voz (comum no iPhone/Safari). Toque no campo de descrição e use o microfone do teclado para ditar.";
+      return;
+    }
+
+    avisoVoz.style.display = "none";
+    reconhecimento = new Reconhecedor();
+    reconhecimento.lang = "pt-BR";
+    reconhecimento.continuous = false;
+    reconhecimento.interimResults = true;
+
+    reconhecimento.onstart = function(){
+      gravando = true;
+      botaoMic.classList.add('gravando');
+      statusMic.textContent = "Ouvindo... fale agora";
+    };
+    reconhecimento.onerror = function(e){
+      statusMic.textContent = "Erro ao captar voz: " + e.error + ". Tente novamente.";
+    };
+    reconhecimento.onend = function(){
+      gravando = false;
+      botaoMic.classList.remove('gravando');
+      statusMic.textContent = "Toque no microfone e fale sua anotação";
+    };
+    reconhecimento.onresult = function(e){
+      var texto = "";
+      for(var i=0; i<e.results.length; i++){
+        texto += e.results[i][0].transcript;
+      }
+      document.getElementById('texto-descricao').value = texto;
+    };
+
+    botaoMic.onclick = function(){
+      if(gravando){ reconhecimento.stop(); return; }
+      obterLocalizacao(); // atualiza localização a cada nova gravação
+      try{ reconhecimento.start(); }
+      catch(e){ /* já iniciado */ }
+    };
+  }
+
+  // ---------- SALVAR / ENVIAR ----------
+  document.getElementById('btn-salvar-registro').addEventListener('click', function(){
+    var descricao = document.getElementById('texto-descricao').value.trim();
+    var avisoEnvio = document.getElementById('aviso-envio');
+    if(!descricao){
+      avisoEnvio.style.display = "block";
+      avisoEnvio.className = "aviso erro";
+      avisoEnvio.textContent = "Digite ou grave uma descrição antes de salvar.";
+      return;
+    }
+    var agora = new Date();
+    var registro = {
+      nome: document.getElementById('nome-usuario-atual').textContent,
+      data: agora.toLocaleDateString('pt-BR'),
+      hora: agora.toLocaleTimeString('pt-BR'),
+      localizacao: estado.localizacaoTexto,
+      descricao: descricao,
+      timestamp: agora.getTime()
+    };
+    enviarRegistro(registro);
+    document.getElementById('texto-descricao').value = "";
+  });
+
+  function enviarRegistro(registro){
+    var avisoEnvio = document.getElementById('aviso-envio');
+    var url = obter(CHAVE_URL, "");
+    adicionarHistorico(registro, "enviando");
+
+    fetch(url, {
+      method: "POST",
+      // text/plain evita pré-verificação CORS (preflight) que o Apps Script não trata bem
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify(registro)
+    }).then(function(resp){
+      atualizarStatusHistorico(registro.timestamp, "ok");
+      avisoEnvio.style.display = "block";
+      avisoEnvio.className = "aviso ok";
+      avisoEnvio.textContent = "Anotação salva com sucesso!";
+      setTimeout(function(){ avisoEnvio.style.display = "none"; }, 3000);
+    }).catch(function(erro){
+      enfileirar(registro);
+      atualizarStatusHistorico(registro.timestamp, "pendente");
+      avisoEnvio.style.display = "block";
+      avisoEnvio.className = "aviso erro";
+      avisoEnvio.textContent = "Sem conexão. A anotação foi guardada no aparelho e será enviada automaticamente quando houver internet.";
+    });
+  }
+
+  function enfileirar(registro){
+    var fila = obter(CHAVE_FILA, []);
+    fila.push(registro);
+    salvar(CHAVE_FILA, fila);
+  }
+
+  function tentarReenviarFila(){
+    var fila = obter(CHAVE_FILA, []);
+    if(fila.length === 0) return;
+    var url = obter(CHAVE_URL, "");
+    if(!url) return;
+    var restante = [];
+    var processados = 0;
+    fila.forEach(function(registro){
+      fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify(registro)
+      }).then(function(){
+        atualizarStatusHistorico(registro.timestamp, "ok");
+      }).catch(function(){
+        restante.push(registro);
+      }).finally(function(){
+        processados++;
+        if(processados === fila.length){ salvar(CHAVE_FILA, restante); }
+      });
+    });
+  }
+  window.addEventListener('online', tentarReenviarFila);
+
+  // ---------- HISTÓRICO LOCAL ----------
+  function adicionarHistorico(registro, status){
+    var historico = obter(CHAVE_HISTORICO, []);
+    registro._status = status;
+    historico.unshift(registro);
+    historico = historico.slice(0, 20);
+    salvar(CHAVE_HISTORICO, historico);
+    renderizarHistorico();
+  }
+
+  function atualizarStatusHistorico(timestamp, status){
+    var historico = obter(CHAVE_HISTORICO, []);
+    historico.forEach(function(r){
+      if(r.timestamp === timestamp) r._status = status;
+    });
+    salvar(CHAVE_HISTORICO, historico);
+    renderizarHistorico();
+  }
+
+  function renderizarHistorico(){
+    var historico = obter(CHAVE_HISTORICO, []);
+    var container = document.getElementById('lista-historico');
+    if(historico.length === 0){
+      container.innerHTML = "<p style='color:var(--cinza);font-size:14px;'>Nenhum registro ainda.</p>";
+      return;
+    }
+    container.innerHTML = "";
+    historico.forEach(function(r){
+      var div = document.createElement('div');
+      div.className = "historico-item";
+      var statusTexto = r._status === "pendente" ? " <span class='status-pendente'>(pendente de envio)</span>" : "";
+      div.innerHTML = "<div class='meta'>" + escapeHtml(r.data) + " " + escapeHtml(r.hora) + " — " + escapeHtml(r.nome) + statusTexto + "</div><div>" + escapeHtml(r.descricao) + "</div>";
+      container.appendChild(div);
+    });
+  }
+
+  // ---------- SERVICE WORKER ----------
+  if('serviceWorker' in navigator){
+    window.addEventListener('load', function(){
+      navigator.serviceWorker.register('service-worker.js').catch(function(){});
+    });
+  }
+
+  iniciar();
+})();
+</script>
+</body>
+</html>
